@@ -16,7 +16,7 @@ const IN_ALARM: u8 = 2;
 
 /// Panel schedule slot driven by the alarm system, and the page it shows.
 const SCHEDULE_ID: char = 'A';
-const SCHEDULE_PAGE: char = 'C';
+const SCHEDULE_PAGE: char = 'B';
 
 /// Per-panel request timeout, so an offline panel can't stall the event loop.
 const PANEL_TIMEOUT: Duration = Duration::from_secs(10);
