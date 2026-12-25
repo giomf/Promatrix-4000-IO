@@ -7,10 +7,10 @@ use std::time::Duration;
 use am03127_client::PanelClient;
 use am03127_client::config::Config;
 use am03127_commands::schedule::{Schedule, ScheduleDateTime};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use clap::Parser;
 use promatrix_io::{Client, Event, FIRST_INPUT};
-use tokio::task::JoinSet;
+use tokio::sync::watch;
 
 /// Inputs, wired 1:1 to the SAA outputs (OUT n = In n).
 const IN_ARMED: u8 = 2;
@@ -19,8 +19,14 @@ const IN_ACCEPTED: u8 = 4;
 const IN_DOORBELL: u8 = 5;
 const IN_GATE: u8 = 6;
 
-/// Page A (blank) is the panels' default page, shown when no schedule is set.
+/// Pages, see the README's pages table. A (blank) is the panels' default
+/// page, shown when no schedule is set.
 const PAGE_BLANK: char = 'A';
+const PAGE_STANDARD: char = 'B';
+const PAGE_ALARM: char = 'C';
+const PAGE_ACCEPTED: char = 'D';
+const PAGE_DOORBELL: char = 'E';
+const PAGE_GATE: char = 'F';
 
 /// Panels in the vehicle hall, the only ones that show page F (gate moving).
 const HALL_PANELS: [&str; 2] = ["Remise Links", "Remise Rechts"];
@@ -28,7 +34,7 @@ const HALL_PANELS: [&str; 2] = ["Remise Links", "Remise Rechts"];
 /// Panel schedule slot that shows every page but the blank one.
 const SCHEDULE_ID: char = 'A';
 
-/// Per-panel request timeout, so an offline panel can't stall the event loop.
+/// Per-request timeout, so an offline panel can't hang its task.
 const PANEL_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Parser)]
@@ -43,49 +49,63 @@ struct Cli {
     panel_config: PathBuf,
 }
 
-struct Panel {
-    name: String,
-    client: PanelClient,
-    hall: bool,
-    /// Page last set successfully; `None` until then, so it gets sent.
-    page: Option<char>,
-}
-
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
     // Same selection as `am03127-cli` without `--panels`: all non-hidden ones.
     let config = Config::from_file(&cli.panel_config)?;
-    let mut panels: Vec<Panel> = config
-        .select_panels(&[])?
-        .iter()
-        .map(|p| Panel {
-            name: p.name.clone(),
-            client: PanelClient::new(&p.address),
-            hall: HALL_PANELS.contains(&p.name.as_str()),
-            page: None,
-        })
-        .collect();
+    let panels = config.select_panels(&[])?;
     println!("{} panels configured", panels.len());
-
-    // The panel client is async; the event loop stays blocking and just
-    // waits for each panel update to finish.
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    for hall in HALL_PANELS {
+        if !panels.iter().any(|p| p.name.eq_ignore_ascii_case(hall)) {
+            eprintln!("hall panel {hall:?} not configured, page F won't show on it");
+        }
+    }
 
     let mut client = Client::open(&cli.port).with_context(|| format!("opening {}", cli.port))?;
-
-    // Bring the panels in line with the current state, e.g. after a restart.
     let (_outputs, mut inputs) = client.status()?;
-    rt.block_on(update(&mut panels, inputs));
+
+    // Each panel follows the latest input levels in its own task: an offline
+    // panel delays neither the others nor this loop, and changes that arrive
+    // while a request is running collapse into the latest state.
+    let rt = tokio::runtime::Runtime::new()?;
+    let (tx, rx) = watch::channel(inputs);
+    for p in panels {
+        let hall = HALL_PANELS.iter().any(|h| p.name.eq_ignore_ascii_case(h));
+        let client = PanelClient::new(&p.address);
+        rt.spawn(drive(p.name.clone(), client, hall, rx.clone()));
+    }
 
     loop {
         if let Event::InputChanged { input, value } = client.recv_event()? {
             println!("In{input} {}", on_off(value));
             let bit = 1 << (input - FIRST_INPUT);
             inputs = if value { inputs | bit } else { inputs & !bit };
-            rt.block_on(update(&mut panels, inputs));
+            tx.send_replace(inputs);
+        }
+    }
+}
+
+/// Sends one panel the page for the current inputs on every change; a failed
+/// request is not retried, the next input change sends again.
+async fn drive(name: String, client: PanelClient, hall: bool, mut inputs: watch::Receiver<u8>) {
+    loop {
+        let page = page(*inputs.borrow_and_update(), hall);
+        println!("{name}: page {page}");
+        let request = async {
+            if page == PAGE_BLANK {
+                client.delete_schedule(SCHEDULE_ID).await
+            } else {
+                client.set_schedule(&always(page)).await
+            }
+        };
+        match tokio::time::timeout(PANEL_TIMEOUT, request).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => eprintln!("{name}: {e:#}"),
+            Err(_) => eprintln!("{name}: timed out"),
+        }
+        if inputs.changed().await.is_err() {
+            return;
         }
     }
 }
@@ -96,52 +116,17 @@ fn page(inputs: u8, hall: bool) -> char {
     let on = |input: u8| (inputs >> (input - FIRST_INPUT)) & 1 == 1;
     let armed = on(IN_ARMED);
     if on(IN_ACCEPTED) {
-        'D'
+        PAGE_ACCEPTED
     } else if on(IN_ALARM) {
-        'C'
+        PAGE_ALARM
     } else if on(IN_GATE) && !armed && hall {
-        'F'
+        PAGE_GATE
     } else if on(IN_DOORBELL) && !armed {
-        'E'
+        PAGE_DOORBELL
     } else if armed {
         PAGE_BLANK
     } else {
-        'B'
-    }
-}
-
-/// Sends the page to every panel whose page changed or failed last time.
-async fn update(panels: &mut [Panel], inputs: u8) {
-    let mut set = JoinSet::new();
-    for (i, panel) in panels.iter().enumerate() {
-        let page = page(inputs, panel.hall);
-        if panel.page == Some(page) {
-            continue;
-        }
-        println!("{}: page {page}", panel.name);
-        let client = panel.client.clone();
-        set.spawn(async move {
-            let request = async {
-                if page == PAGE_BLANK {
-                    client.delete_schedule(SCHEDULE_ID).await
-                } else {
-                    client.set_schedule(&always(page)).await
-                }
-            };
-            let result = tokio::time::timeout(PANEL_TIMEOUT, request)
-                .await
-                .unwrap_or_else(|_| Err(anyhow!("timed out")));
-            (i, page, result)
-        });
-    }
-
-    // One unreachable panel must not stop the others or the trigger itself.
-    while let Some(joined) = set.join_next().await {
-        match joined {
-            Ok((i, page, Ok(_))) => panels[i].page = Some(page),
-            Ok((i, _, Err(e))) => eprintln!("{}: {e:#}", panels[i].name),
-            Err(e) => eprintln!("panel task failed: {e}"),
-        }
+        PAGE_STANDARD
     }
 }
 

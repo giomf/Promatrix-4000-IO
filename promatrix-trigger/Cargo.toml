@@ -9,4 +9,4 @@ am03127-commands = { git = "https://github.com/giomf/AM03127-Controller" }
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 promatrix-io = { path = "../promatrix-io" }
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
