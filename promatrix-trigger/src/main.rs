@@ -115,10 +115,10 @@ async fn drive(name: String, client: PanelClient, hall: bool, mut inputs: watch:
 fn page(inputs: u8, hall: bool) -> char {
     let on = |input: u8| (inputs >> (input - FIRST_INPUT)) & 1 == 1;
     let armed = on(IN_ARMED);
-    if on(IN_ACCEPTED) {
-        PAGE_ACCEPTED
-    } else if on(IN_ALARM) {
+    if on(IN_ALARM) {
         PAGE_ALARM
+    } else if on(IN_ACCEPTED) {
+        PAGE_ACCEPTED
     } else if on(IN_GATE) && !armed && hall {
         PAGE_GATE
     } else if on(IN_DOORBELL) && !armed {
@@ -171,7 +171,8 @@ mod tests {
             (&[IN_ARMED], false, 'A'),
             (&[IN_ALARM], false, 'C'),
             (&[IN_ARMED, IN_ALARM], false, 'C'),
-            (&[IN_ALARM, IN_ACCEPTED], false, 'D'),
+            (&[IN_ALARM, IN_ACCEPTED], false, 'C'),
+            (&[IN_ACCEPTED], false, 'D'),
             (&[IN_ARMED, IN_ACCEPTED], false, 'D'),
             (&[IN_DOORBELL], false, 'E'),
             (&[IN_ARMED, IN_DOORBELL], false, 'A'),

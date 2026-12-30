@@ -40,15 +40,16 @@ the matching row with the highest priority (1 = highest) wins:
 |---|---|---|---|
 | **A** blank | OUT 2 on | all | 5 |
 | **B** standard | otherwise | all | 6 |
-| **C** alarm | OUT 3 on | all | 2 |
-| **D** accepted alarm | OUT 4 on | all | 1 |
+| **C** alarm | OUT 3 on | all | 1 |
+| **D** accepted alarm | OUT 4 on | all | 2 |
 | **E** doorbell | OUT 5 on and OUT 2 off | all | 4 |
 | **F** gate moving | OUT 6 on and OUT 2 off | 6 and 12 (hall) | 3 |
 
 ### Transitions
 
 An alarm always runs A/B → C → (D →) A/B: D only comes from C, since OUT 4
-only goes on while OUT 3 is on. Anything not listed leaves the page as it is.
+only goes on while OUT 3 is on. C stays until OUT 3 goes off, even when OUT 4
+is already on. Anything not listed leaves the page as it is.
 
 ```mermaid
 stateDiagram-v2
@@ -65,7 +66,8 @@ stateDiagram-v2
     B --> C: alarm
     E --> C: alarm
     F --> C: alarm
-    C --> D: accepted
+    C --> D: alarm off, accepted
+    D --> C: alarm
     C --> A: alarm over, armed
     C --> B: alarm over, disarmed
     D --> A: alarm over, armed
@@ -88,11 +90,12 @@ stateDiagram-v2
 | | Alarm (OUT 3 on) | **C** |
 | | Doorbell (OUT 5 on) | **E** |
 | | Gate moving (OUT 6 on), hall displays | **F** |
-| **C** alarm | Alarm over (OUT 3 off), system armed | **A** |
-| | Alarm over (OUT 3 off), system disarmed | **B** |
-| | Alarm accepted (OUT 4 on) | **D** |
+| **C** alarm | Alarm over (OUT 3 and OUT 4 off), system armed | **A** |
+| | Alarm over (OUT 3 and OUT 4 off), system disarmed | **B** |
+| | Alarm accepted (OUT 3 off, OUT 4 on) | **D** |
 | **D** accepted alarm | Alarm over (OUT 4 off), system armed | **A** |
 | | Alarm over (OUT 4 off), system disarmed | **B** |
+| | Alarm (OUT 3 on) | **C** |
 | **E** doorbell | Alarm system armed (OUT 2 on) | **A** |
 | | Doorbell over (OUT 5 off) | **B** |
 | | Alarm (OUT 3 on) | **C** |
