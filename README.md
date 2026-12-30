@@ -40,72 +40,74 @@ the matching row with the highest priority (1 = highest) wins:
 |---|---|---|---|
 | **A** blank | OUT 2 on | all | 5 |
 | **B** standard | otherwise | all | 6 |
-| **C** alarm | OUT 3 on | all | 1 |
-| **D** accepted alarm | OUT 4 on | all | 2 |
-| **E** doorbell | OUT 5 on and OUT 2 off | all | 4 |
-| **F** gate moving | OUT 6 on and OUT 2 off | 6 and 12 (hall) | 3 |
+| **C, D** alarm | OUT 3 on | all | 1 |
+| **E** accepted alarm | OUT 4 on | all | 2 |
+| **G** doorbell | OUT 5 on and OUT 2 off | all | 4 |
+| **Y** gate moving | OUT 6 on and OUT 2 off | 6 and 12 (hall) | 3 |
+
+During an alarm the panels play pages C and D in sequence. Page F is unused.
 
 ### Transitions
 
-An alarm always runs A/B → C → (D →) A/B: D only comes from C, since OUT 4
-only goes on while OUT 3 is on. C stays until OUT 3 goes off, even when OUT 4
-is already on. Anything not listed leaves the page as it is.
+An alarm always runs A/B → C, D → (E →) A/B: E only comes from C, D, since
+OUT 4 only goes on while OUT 3 is on. C, D stays until OUT 3 goes off, even
+when OUT 4 is already on. Anything not listed leaves the page as it is.
 
 ```mermaid
 stateDiagram-v2
     A: A blank
     B: B standard
-    C: C alarm
-    D: D accepted alarm
-    E: E doorbell
-    F: F gate moving (hall)
+    C: C, D alarm
+    E: E accepted alarm
+    G: G doorbell
+    Y: Y gate moving (hall)
 
     A --> B: disarmed
     B --> A: armed
     A --> C: alarm
     B --> C: alarm
+    G --> C: alarm
+    Y --> C: alarm
+    C --> E: alarm off, accepted
     E --> C: alarm
-    F --> C: alarm
-    C --> D: alarm off, accepted
-    D --> C: alarm
     C --> A: alarm over, armed
     C --> B: alarm over, disarmed
-    D --> A: alarm over, armed
-    D --> B: alarm over, disarmed
-    B --> E: doorbell
-    E --> B: doorbell over
-    E --> A: armed
-    B --> F: gate moving
-    E --> F: gate moving
-    F --> B: gate stopped
-    F --> E: gate stopped, doorbell ringing
-    F --> A: armed
+    E --> A: alarm over, armed
+    E --> B: alarm over, disarmed
+    B --> G: doorbell
+    G --> B: doorbell over
+    G --> A: armed
+    B --> Y: gate moving
+    G --> Y: gate moving
+    Y --> B: gate stopped
+    Y --> G: gate stopped, doorbell ringing
+    Y --> A: armed
 ```
 
 | From | When | To |
 |---|---|---|
 | **A** blank | Alarm system disarmed (OUT 2 off) | **B** |
-| | Alarm (OUT 3 on) | **C** |
+| | Alarm (OUT 3 on) | **C, D** |
 | **B** standard | Alarm system armed (OUT 2 on) | **A** |
-| | Alarm (OUT 3 on) | **C** |
-| | Doorbell (OUT 5 on) | **E** |
-| | Gate moving (OUT 6 on), hall displays | **F** |
-| **C** alarm | Alarm over (OUT 3 and OUT 4 off), system armed | **A** |
+| | Alarm (OUT 3 on) | **C, D** |
+| | Doorbell (OUT 5 on) | **G** |
+| | Gate moving (OUT 6 on), hall displays | **Y** |
+| **C, D** alarm | Alarm over (OUT 3 and OUT 4 off), system armed | **A** |
 | | Alarm over (OUT 3 and OUT 4 off), system disarmed | **B** |
-| | Alarm accepted (OUT 3 off, OUT 4 on) | **D** |
-| **D** accepted alarm | Alarm over (OUT 4 off), system armed | **A** |
+| | Alarm accepted (OUT 3 off, OUT 4 on) | **E** |
+| **E** accepted alarm | Alarm over (OUT 4 off), system armed | **A** |
 | | Alarm over (OUT 4 off), system disarmed | **B** |
-| | Alarm (OUT 3 on) | **C** |
-| **E** doorbell | Alarm system armed (OUT 2 on) | **A** |
+| | Alarm (OUT 3 on) | **C, D** |
+| **G** doorbell | Alarm system armed (OUT 2 on) | **A** |
 | | Doorbell over (OUT 5 off) | **B** |
-| | Alarm (OUT 3 on) | **C** |
-| | Gate moving (OUT 6 on), hall displays | **F** |
-| **F** gate moving | Alarm system armed (OUT 2 on) | **A** |
+| | Alarm (OUT 3 on) | **C, D** |
+| | Gate moving (OUT 6 on), hall displays | **Y** |
+| **Y** gate moving | Alarm system armed (OUT 2 on) | **A** |
 | | Gate stopped (OUT 6 off) | **B** |
-| | Alarm (OUT 3 on) | **C** |
-| | Gate stopped (OUT 6 off), doorbell still ringing | **E** |
+| | Alarm (OUT 3 on) | **C, D** |
+| | Gate stopped (OUT 6 off), doorbell still ringing | **G** |
 
 ### To verify on site
 
-1. OUT 3 comes on only after the alarm tone, so page C appears 7–10 s late.
+1. OUT 3 comes on only after the alarm tone, so pages C and D appear 7–10 s late.
    Either that is acceptable, or the SAA switches OUT 3 on at the TME alarm.

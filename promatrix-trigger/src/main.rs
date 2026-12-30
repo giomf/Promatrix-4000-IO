@@ -20,15 +20,15 @@ const IN_DOORBELL: u8 = 5;
 const IN_GATE: u8 = 6;
 
 /// Pages, see the README's pages table. A (blank) is the panels' default
-/// page, shown when no schedule is set.
-const PAGE_BLANK: char = 'A';
-const PAGE_STANDARD: char = 'B';
-const PAGE_ALARM: char = 'C';
-const PAGE_ACCEPTED: char = 'D';
-const PAGE_DOORBELL: char = 'E';
-const PAGE_GATE: char = 'F';
+/// page, shown when no schedule is set. Several letters play in sequence.
+const PAGE_BLANK: &str = "A";
+const PAGE_STANDARD: &str = "B";
+const PAGE_ALARM: &str = "CD";
+const PAGE_ACCEPTED: &str = "E";
+const PAGE_DOORBELL: &str = "G";
+const PAGE_GATE: &str = "Y";
 
-/// Panels in the vehicle hall, the only ones that show page F (gate moving).
+/// Panels in the vehicle hall, the only ones that show page Y (gate moving).
 const HALL_PANELS: [&str; 2] = ["Remise Links", "Remise Rechts"];
 
 /// Panel schedule slot that shows every page but the blank one.
@@ -58,7 +58,7 @@ fn main() -> Result<()> {
     println!("{} panels configured", panels.len());
     for hall in HALL_PANELS {
         if !panels.iter().any(|p| p.name.eq_ignore_ascii_case(hall)) {
-            eprintln!("hall panel {hall:?} not configured, page F won't show on it");
+            eprintln!("hall panel {hall:?} not configured, page Y won't show on it");
         }
     }
 
@@ -112,7 +112,7 @@ async fn drive(name: String, client: PanelClient, hall: bool, mut inputs: watch:
 
 /// The page for the current input levels: the matching row of the README's
 /// pages table with the highest priority.
-fn page(inputs: u8, hall: bool) -> char {
+fn page(inputs: u8, hall: bool) -> &'static str {
     let on = |input: u8| (inputs >> (input - FIRST_INPUT)) & 1 == 1;
     let armed = on(IN_ARMED);
     if on(IN_ALARM) {
@@ -130,8 +130,8 @@ fn page(inputs: u8, hall: bool) -> char {
     }
 }
 
-/// A schedule showing `page` from now on until 2099.
-fn always(page: char) -> Schedule {
+/// A schedule showing `pages` from now on until 2099.
+fn always(pages: &str) -> Schedule {
     Schedule::new(
         SCHEDULE_ID,
         ScheduleDateTime {
@@ -148,7 +148,7 @@ fn always(page: char) -> Schedule {
             hour: 23,
             minute: 59,
         },
-        page.to_string(),
+        pages.to_string(),
     )
 }
 
@@ -166,22 +166,22 @@ mod tests {
 
     #[test]
     fn pages() {
-        let cases: &[(&[u8], bool, char)] = &[
-            (&[], false, 'B'),
-            (&[IN_ARMED], false, 'A'),
-            (&[IN_ALARM], false, 'C'),
-            (&[IN_ARMED, IN_ALARM], false, 'C'),
-            (&[IN_ALARM, IN_ACCEPTED], false, 'C'),
-            (&[IN_ACCEPTED], false, 'D'),
-            (&[IN_ARMED, IN_ACCEPTED], false, 'D'),
-            (&[IN_DOORBELL], false, 'E'),
-            (&[IN_ARMED, IN_DOORBELL], false, 'A'),
-            (&[IN_GATE], true, 'F'),
-            (&[IN_GATE], false, 'B'),
-            (&[IN_GATE, IN_DOORBELL], true, 'F'),
-            (&[IN_GATE, IN_DOORBELL], false, 'E'),
-            (&[IN_ARMED, IN_GATE], true, 'A'),
-            (&[IN_ALARM, IN_GATE, IN_DOORBELL], true, 'C'),
+        let cases: &[(&[u8], bool, &str)] = &[
+            (&[], false, "B"),
+            (&[IN_ARMED], false, "A"),
+            (&[IN_ALARM], false, "CD"),
+            (&[IN_ARMED, IN_ALARM], false, "CD"),
+            (&[IN_ALARM, IN_ACCEPTED], false, "CD"),
+            (&[IN_ACCEPTED], false, "E"),
+            (&[IN_ARMED, IN_ACCEPTED], false, "E"),
+            (&[IN_DOORBELL], false, "G"),
+            (&[IN_ARMED, IN_DOORBELL], false, "A"),
+            (&[IN_GATE], true, "Y"),
+            (&[IN_GATE], false, "B"),
+            (&[IN_GATE, IN_DOORBELL], true, "Y"),
+            (&[IN_GATE, IN_DOORBELL], false, "G"),
+            (&[IN_ARMED, IN_GATE], true, "A"),
+            (&[IN_ALARM, IN_GATE, IN_DOORBELL], true, "CD"),
         ];
         for &(on, hall, want) in cases {
             assert_eq!(page(inputs(on), hall), want, "inputs {on:?}, hall {hall}");
