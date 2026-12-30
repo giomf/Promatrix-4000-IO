@@ -18,6 +18,7 @@ const IN_ALARM: u8 = 3;
 const IN_ACCEPTED: u8 = 4;
 const IN_DOORBELL: u8 = 5;
 const IN_GATE: u8 = 6;
+const IN_CHIEF: u8 = 7;
 
 /// Pages, see the README's pages table. A (blank) is the panels' default
 /// page, shown when no schedule is set. Several letters play in sequence.
@@ -27,6 +28,7 @@ const PAGE_ALARM: &str = "CD";
 const PAGE_ACCEPTED: &str = "E";
 const PAGE_DOORBELL: &str = "G";
 const PAGE_GATE: &str = "Y";
+const PAGE_CHIEF: &str = "X";
 
 /// Panels in the vehicle hall, the only ones that show page Y (gate moving).
 const HALL_PANELS: [&str; 2] = ["Remise Links", "Remise Rechts"];
@@ -123,6 +125,8 @@ fn page(inputs: u8, hall: bool) -> &'static str {
         PAGE_GATE
     } else if on(IN_DOORBELL) && !armed {
         PAGE_DOORBELL
+    } else if on(IN_CHIEF) && !armed {
+        PAGE_CHIEF
     } else if armed {
         PAGE_BLANK
     } else {
@@ -182,6 +186,13 @@ mod tests {
             (&[IN_GATE, IN_DOORBELL], false, "G"),
             (&[IN_ARMED, IN_GATE], true, "A"),
             (&[IN_ALARM, IN_GATE, IN_DOORBELL], true, "CD"),
+            (&[IN_CHIEF], false, "X"),
+            (&[IN_ARMED, IN_CHIEF], false, "A"),
+            (&[IN_CHIEF, IN_DOORBELL], false, "G"),
+            (&[IN_CHIEF, IN_GATE], true, "Y"),
+            (&[IN_CHIEF, IN_GATE], false, "X"),
+            (&[IN_CHIEF, IN_ALARM], false, "CD"),
+            (&[IN_CHIEF, IN_ACCEPTED], false, "E"),
         ];
         for &(on, hall, want) in cases {
             assert_eq!(page(inputs(on), hall), want, "inputs {on:?}, hall {hall}");

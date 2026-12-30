@@ -25,6 +25,7 @@ All timers (alarm 20 min, gate and doorbell 10 s) run in the SAA.
 | 4 | Alarm accepted | Alarm accepted |
 | 5 | Doorbell (Türklingel) | Doorbell (10 s) |
 | 6 | Gate moving (Tor fährt) | Gate moving (10 s) |
+| 7 | Chief button (Wehrführer-Knopf) | Button on |
 
 On an alarm OUT 3 goes on. When the alarm is accepted, OUT 4 goes on and
 about 1 s later OUT 3 goes off. So an alarm is active while OUT 3 or OUT 4 is
@@ -38,18 +39,19 @@ the matching row with the highest priority (1 = highest) wins:
 
 | Page | Condition | Displays | Priority |
 |---|---|---|---|
-| **A** blank | OUT 2 on | all | 5 |
-| **B** standard | otherwise | all | 6 |
+| **A** blank | OUT 2 on | all | 6 |
+| **B** standard | otherwise | all | 7 |
 | **C, D** alarm | OUT 3 on | all | 1 |
 | **E** accepted alarm | OUT 4 on | all | 2 |
 | **G** doorbell | OUT 5 on and OUT 2 off | all | 4 |
 | **Y** gate moving | OUT 6 on and OUT 2 off | 6 and 12 (hall) | 3 |
+| **X** chief button | OUT 7 on and OUT 2 off | all | 5 |
 
 During an alarm the panels play pages C and D in sequence. Page F is unused.
 
 ### Transitions
 
-An alarm always runs A/B → C, D → (E →) A/B: E only comes from C, D, since
+An alarm always runs A/B/X → C, D → (E →) A/B/X: E only comes from C, D, since
 OUT 4 only goes on while OUT 3 is on. C, D stays until OUT 3 goes off, even
 when OUT 4 is already on. Anything not listed leaves the page as it is.
 
@@ -61,6 +63,7 @@ stateDiagram-v2
     E: E accepted alarm
     G: G doorbell
     Y: Y gate moving (hall)
+    X: X chief button
 
     A --> B: disarmed
     B --> A: armed
@@ -82,6 +85,12 @@ stateDiagram-v2
     Y --> B: gate stopped
     Y --> G: gate stopped, doorbell ringing
     Y --> A: armed
+    B --> X: chief button on
+    X --> B: button off
+    X --> A: armed
+    X --> G: doorbell
+    X --> Y: gate moving
+    X --> C: alarm
 ```
 
 | From | When | To |
@@ -92,6 +101,7 @@ stateDiagram-v2
 | | Alarm (OUT 3 on) | **C, D** |
 | | Doorbell (OUT 5 on) | **G** |
 | | Gate moving (OUT 6 on), hall displays | **Y** |
+| | Chief button on (OUT 7 on) | **X** |
 | **C, D** alarm | Alarm over (OUT 3 and OUT 4 off), system armed | **A** |
 | | Alarm over (OUT 3 and OUT 4 off), system disarmed | **B** |
 | | Alarm accepted (OUT 3 off, OUT 4 on) | **E** |
@@ -106,6 +116,13 @@ stateDiagram-v2
 | | Gate stopped (OUT 6 off) | **B** |
 | | Alarm (OUT 3 on) | **C, D** |
 | | Gate stopped (OUT 6 off), doorbell still ringing | **G** |
+| **X** chief button | Button off (OUT 7 off) | **B** |
+| | Alarm system armed (OUT 2 on) | **A** |
+| | Alarm (OUT 3 on) | **C, D** |
+| | Doorbell (OUT 5 on) | **G** |
+| | Gate moving (OUT 6 on), hall displays | **Y** |
+
+Wherever the table leads to **B**, it is **X** if OUT 7 is on.
 
 ### To verify on site
 
